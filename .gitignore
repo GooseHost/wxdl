@@ -1,0 +1,23 @@
+# binaries (source package stays clean)
+/wxdl
+/wxdl.exe
+/wxdl-*
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+
+# runtime output
+/out/
+*.zip
+*.part
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
