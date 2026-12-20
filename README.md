@@ -41,7 +41,7 @@ wxdl batch links.txt --out out
 
 `links.txt` 每行一个链接或短码，空行和 `#` 开头的行跳过。
 
-下载好的视频在 `<输出目录>/<短码>/` 下，只有三样：
+下载好的视频在 `<输出目录>/<短码>/` 下，只有三个：
 
 | 文件 | 说明 |
 | --- | --- |
@@ -56,11 +56,15 @@ wxdl batch links.txt --out out
 | 参数 | 说明 | 默认 |
 | --- | --- | --- |
 | `--out 目录` | 输出根目录 | `./out` |
-| `--cookie-file 路径` | 登录态文件 | `<状态目录>/yuanbao.cookie` |
-| `--meta-only` | 只取公开元数据和封面，不要求登录态 | 关 |
+| `--cookie-file 路径` | 登录文件 | `<状态目录>/yuanbao.cookie` |
+| `--meta-only` | 只取公开元数据和封面，不需要登录 | 关 |
 | `--max-mb N` | 单个文件大小上限（MiB） | 200 |
 
-批量附加：`--min-gap N` / `--max-gap N`（每条随机等待，默认 5～10 秒）、`--per-min N`（每分钟最多开始几条，默认 6）、`--min-free-mb N`（磁盘最低可用空间 MiB，默认 300）、`--` 后面的参数透传给每条下载。
+批量附加：
+- `--min-gap N` / `--max-gap N`（每条随机等待，默认 5～10 秒）
+- `--per-min N`（每分钟最多开始几条，默认 6）
+- `--min-free-mb N`（磁盘最低可用空间 MiB，默认 300）
+- `--` 后面的参数透传给每条下载。
 
 ## 退出码
 
@@ -77,7 +81,7 @@ wxdl batch links.txt --out out
 
 本来想写一个傻瓜式控制台命令的，但是`hy_token`被保护了，控制台拿不到，得手动找了。
 
-打开https://yuanbao.tencent.com/， 并按下`F12`开发者工具
+打开https://yuanbao.tencent.com/ ，并按下`F12`开发者工具
 
 <img width="733" height="481" alt="图片" src="https://github.com/user-attachments/assets/2a17d4e5-90a9-45bd-8ba0-c5b32b260215" />
 
