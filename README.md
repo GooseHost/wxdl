@@ -94,3 +94,14 @@ wxdl batch links.txt --out out
 <img width="570" height="557" alt="图片" src="https://github.com/user-attachments/assets/0222f4ab-2c3e-42c8-bd45-ee2e6a3818ab" />
 
 这里就可以找到`hy_user`和`hy_token`了，直接复制即可，不用解码
+
+
+## ⚠️ 免责声明
+
+```
+本项目为开源项目
+仅用于技术交流学习和研究的目的
+请遵守法律法规,请勿用作任何非法用途
+否则造成一切后果自负
+若您下载并使用即视为您知晓并同意
+```
