@@ -77,7 +77,7 @@ wxdl batch links.txt --out out
 
 本来想写一个傻瓜式控制台命令的，但是`hy_token`被保护了，控制台拿不到，得手动找了。
 
-打开https://yuanbao.tencent.com/，并按下`F12`开发者工具
+打开https://yuanbao.tencent.com/， 并按下`F12`开发者工具
 
 <img width="733" height="481" alt="图片" src="https://github.com/user-attachments/assets/2a17d4e5-90a9-45bd-8ba0-c5b32b260215" />
 
