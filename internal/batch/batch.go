@@ -3,6 +3,7 @@ package batch
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"os"
@@ -22,6 +23,9 @@ type Options struct {
 	PerMin    int
 	MinFreeMB int64
 	Base      app.Options // 透传给每条链接的参数
+	// 每条链接开始/结束的钩子，供上层启停进度动画；为空则不启用。
+	OnItemStart func()
+	OnItemEnd   func()
 }
 
 var (
@@ -118,8 +122,8 @@ func Run(listPath string, opt Options, lg app.Loggers) int {
 		n := i + 1
 		id := shortID(link)
 		if id != "" {
-			if st, err := os.Stat(filepath.Join(opt.Out, id, "video.mp4")); err == nil && st.Size() > 0 {
-				say(fmt.Sprintf("[%d/%d] skip %s (video.mp4 exists)", n, len(links), id))
+			if name := downloadedVideo(filepath.Join(opt.Out, id)); name != "" {
+				say(fmt.Sprintf("[%d/%d] skip %s (%s exists)", n, len(links), id, name))
 				skip++
 				continue
 			}
@@ -152,7 +156,13 @@ func Run(listPath string, opt Options, lg app.Loggers) int {
 			name = link
 		}
 		say(fmt.Sprintf("[%d/%d] start %s", n, len(links), name))
+		if opt.OnItemStart != nil {
+			opt.OnItemStart()
+		}
 		rc := app.Run(link, base, lg)
+		if opt.OnItemEnd != nil {
+			opt.OnItemEnd()
+		}
 		secs := int64(time.Since(t0).Seconds())
 		rec := fmt.Sprintf("%s\t%s\t%d\t%d\t%s\n",
 			time.Now().Format("2006-01-02T15:04:05-0700"), blankDash(id), rc, secs, link)
@@ -193,6 +203,38 @@ func Run(listPath string, opt Options, lg app.Loggers) int {
 		return 1
 	}
 	return 0
+}
+
+// downloadedVideo 返回该条已落盘的视频文件名；没有则返回空串。
+// 先看 meta.json 记录的 video_file，再兼容旧的 video.mp4，最后兜底扫描 .mp4。
+func downloadedVideo(dir string) string {
+	if b, err := os.ReadFile(filepath.Join(dir, "meta.json")); err == nil {
+		var m map[string]any
+		if json.Unmarshal(b, &m) == nil {
+			if name, ok := m["video_file"].(string); ok && name != "" {
+				name = filepath.Base(name)
+				if st, err := os.Stat(filepath.Join(dir, name)); err == nil && st.Size() > 0 {
+					return name
+				}
+			}
+		}
+	}
+	if st, err := os.Stat(filepath.Join(dir, "video.mp4")); err == nil && st.Size() > 0 {
+		return "video.mp4"
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".mp4") {
+			continue
+		}
+		if st, err := os.Stat(filepath.Join(dir, e.Name())); err == nil && st.Size() > 0 {
+			return e.Name()
+		}
+	}
+	return ""
 }
 
 func blankDash(s string) string {

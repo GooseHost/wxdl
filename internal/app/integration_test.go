@@ -180,7 +180,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("退出码 = %d，期望 0", rc)
 	}
 	dir := filepath.Join(outRoot, "AbCd1234")
-	for _, f := range []string{"meta.json", "cover.jpg", "video.mp4"} {
+	for _, f := range []string{"meta.json", "cover.jpg", "测试标题——测试作者.mp4"} {
 		if st, err := os.Stat(filepath.Join(dir, f)); err != nil || st.Size() == 0 {
 			t.Fatalf("产物缺失或为空: %s (%v)", f, err)
 		}
@@ -193,7 +193,7 @@ func TestEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(b, &meta); err != nil {
 		t.Fatal(err)
 	}
-	if meta["id"] != "AbCd1234" || meta["author"] != "测试作者" || meta["video_file"] != "video.mp4" {
+	if meta["id"] != "AbCd1234" || meta["author"] != "测试作者" || meta["video_file"] != "测试标题——测试作者.mp4" {
 		t.Fatalf("meta 不对: %s", b)
 	}
 	if meta["cover_file"] != "cover.jpg" || meta["cover"] == nil {
@@ -268,7 +268,13 @@ func TestEndToEndNoLogin(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "cover.jpg")); err != nil {
 		t.Fatal("应保存封面")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "video.mp4")); !os.IsNotExist(err) {
-		t.Fatal("不该有视频文件")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.EqualFold(filepath.Ext(e.Name()), ".mp4") {
+			t.Fatalf("不该有视频文件: %s", e.Name())
+		}
 	}
 }

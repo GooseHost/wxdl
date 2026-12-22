@@ -11,11 +11,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
-	"time"
 
 	"wxdl/internal/app"
 	"wxdl/internal/auth"
+	"wxdl/internal/progress"
 	"wxdl/internal/update"
 )
 
@@ -90,44 +89,6 @@ func isTerminal(in io.Reader) bool {
 // isQuit 只认单独一个 q（大小写不限），其余输入一律当作普通内容继续。
 func isQuit(s string) bool {
 	return strings.EqualFold(strings.TrimSpace(s), "q")
-}
-
-type spinner struct {
-	out        io.Writer
-	downloaded *int64
-	total      *int64
-	stop       chan struct{}
-	done       chan struct{}
-}
-
-func (s *spinner) start() {
-	go func() {
-		defer close(s.done)
-		frames := []byte{'/', '-', '\\', '|'}
-		i := 0
-		t := time.NewTicker(120 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-s.stop:
-				return
-			case <-t.C:
-				got := float64(atomic.LoadInt64(s.downloaded)) / 1048576
-				line := fmt.Sprintf("\r> downloading... %c %.1f MiB", frames[i%len(frames)], got)
-				if total := atomic.LoadInt64(s.total); total > 0 {
-					line = fmt.Sprintf("%s / %.1f MiB", line, float64(total)/1048576)
-				}
-				fmt.Fprint(s.out, line+"   ")
-				i++
-			}
-		}
-	}()
-}
-
-func (s *spinner) finish() {
-	close(s.stop)
-	<-s.done
-	fmt.Fprint(s.out, "\r> downloading... done                                        \n")
 }
 
 // offerUpdate 只在确有新版且当前平台有对应资产时询问；查询失败/无更新完全静默。
@@ -211,21 +172,17 @@ func run(in io.Reader, out io.Writer, d Deps) int {
 			dir = defaultOut
 		}
 
-		var downloaded, total int64
-		sp := &spinner{out: out, downloaded: &downloaded, total: &total, stop: make(chan struct{}), done: make(chan struct{})}
-		sp.start()
+		sp := progress.New(out, isTerminal(in))
+		sp.Start()
 		opt := app.Options{
 			Out:          dir,
 			MaxMB:        maxMB,
 			Cookie:       cookie,
 			CookieSource: source,
-			Progress: func(got, size int64) {
-				atomic.StoreInt64(&downloaded, got)
-				atomic.StoreInt64(&total, size)
-			},
+			Progress:     sp.On,
 		}
 		rc, videoPath, logs := d.Download(link, opt)
-		sp.finish()
+		sp.Finish()
 		if logs != "" {
 			fmt.Fprint(out, logs)
 		}

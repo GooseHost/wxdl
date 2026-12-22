@@ -16,7 +16,7 @@
 > where do you want to download? (Default is out) :
 > downloading... /-\|  1.2 MiB / 3.4 MiB
 > download successfully !
-> here is your video : /abs/path/out/XXXXXXXXXX/video.mp4
+> here is your video : /abs/path/out/XXXXXXXXXX/标题——作者.mp4
 > enter q to exit wxdl
 ```
 
@@ -47,7 +47,7 @@ wxdl batch links.txt --out out
 | --- | --- |
 | `meta.json` | 文案、作者、发布时间、互动数、时长、分辨率、编码、样本信息 |
 | `cover.jpg` | 封面 |
-| `video.mp4` | 视频 |
+| `{description}——{author}.mp4` | 视频（字段缺失时回退 `video.mp4`） |
 
 ## 参数
 

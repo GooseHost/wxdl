@@ -101,7 +101,8 @@ func defaultMaxMB(lg app.Loggers) (int, bool) {
 	return n, true
 }
 
-func cmdGet(args []string, lg app.Loggers) int {
+func cmdGet(args []string, d *cliDisplay) int {
+	lg := d.Loggers()
 	defMB, ok := defaultMaxMB(lg)
 	if !ok {
 		return app.ExitError
@@ -121,7 +122,16 @@ func cmdGet(args []string, lg app.Loggers) int {
 		usage()
 		return app.ExitUsage
 	}
-	return app.Run(link, opt, lg)
+	animated := !opt.MetaOnly
+	if animated {
+		opt.Progress = d.On
+		d.Start()
+	}
+	rc := app.Run(link, opt, lg)
+	if animated {
+		d.Finish()
+	}
+	return rc
 }
 
 func firstArg(a []string) string {
@@ -131,7 +141,8 @@ func firstArg(a []string) string {
 	return ""
 }
 
-func cmdBatch(args []string, lg app.Loggers) int {
+func cmdBatch(args []string, d *cliDisplay) int {
+	lg := d.Loggers()
 	defMB, ok := defaultMaxMB(lg)
 	if !ok {
 		return app.ExitError
@@ -171,6 +182,10 @@ func cmdBatch(args []string, lg app.Loggers) int {
 		return app.ExitUsage
 	}
 	opt.Base = base
+	if !base.MetaOnly {
+		opt.Base.Progress = d.On
+		opt.OnItemStart, opt.OnItemEnd = d.Start, d.Finish
+	}
 	if opt.Out == "" {
 		opt.Out = base.Out
 	}
@@ -265,6 +280,7 @@ func cmdNew() int {
 
 func main() {
 	lg := app.DefaultLoggers()
+	d := newCLIDisplay()
 	args := os.Args[1:]
 	if len(args) == 0 {
 		os.Exit(repl.Run())
@@ -272,9 +288,9 @@ func main() {
 	var rc int
 	switch args[0] {
 	case "get", "save":
-		rc = cmdGet(args[1:], lg)
+		rc = cmdGet(args[1:], d)
 	case "batch":
-		rc = cmdBatch(args[1:], lg)
+		rc = cmdBatch(args[1:], d)
 	case "login":
 		rc = cmdLogin(args[1:], lg)
 	case "auth-check":
@@ -288,7 +304,7 @@ func main() {
 		usage()
 		rc = app.ExitOK
 	default:
-		rc = cmdGet(args, lg)
+		rc = cmdGet(args, d)
 	}
 	os.Exit(rc)
 }

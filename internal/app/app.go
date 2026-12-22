@@ -190,18 +190,20 @@ func RunWithResult(link string, opt Options, lg Loggers) Result {
 			var info media.VideoInfo
 			info, err = media.InspectVideo(tmpVideo)
 			if err == nil {
-				err = moveFile(tmpVideo, filepath.Join(outDir, "video.mp4"))
+				videoName := VideoFileName(meta)
+				videoPath := filepath.Join(outDir, videoName)
+				err = moveFile(tmpVideo, videoPath)
 				if err == nil {
 					summary := media.Summarize(info)
 					summary["size_bytes"] = size
 					if d, ok := summary["duration"].(float64); ok {
 						meta["duration"] = d
 					}
-					meta["video_file"] = "video.mp4"
+					meta["video_file"] = videoName
 					meta["video"] = summary
-					res.VideoPath = filepath.Join(outDir, "video.mp4")
+					res.VideoPath = videoPath
 					lg.Info(fmt.Sprintf("saved %s (%vs, %vx%v, %.1f MiB)",
-						filepath.Join(outDir, "video.mp4"), summary["duration"], summary["width"], summary["height"],
+						videoPath, summary["duration"], summary["width"], summary["height"],
 						float64(size)/1048576))
 				}
 			}
