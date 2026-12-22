@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"wxdl/internal/progress"
 	"wxdl/internal/resolve"
 )
 
@@ -276,5 +278,153 @@ func TestEndToEndNoLogin(t *testing.T) {
 		if strings.EqualFold(filepath.Ext(e.Name()), ".mp4") {
 			t.Fatalf("不该有视频文件: %s", e.Name())
 		}
+	}
+}
+
+// TestEndToEndRealDownload 用真实 MP4 走完整下载链路，并挂上进度回调与
+// 下载阶段钩子：验证帧字符、字节数、自动命名、meta 与 Result 一致，
+// 以及动画只在下载阶段启停（解析/封面/校验不在其中）。
+func TestEndToEndRealDownload(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/cover.jpg":
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Write(sampleJPEG())
+		case r.URL.Path == "/video.mp4":
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("Content-Length", fmt.Sprint(len(sampleMP4())))
+			w.Write(sampleMP4())
+		case r.URL.Path == "/api/weixin/get_parse_result":
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{
+				"error": map[string]any{},
+				"data": map[string]any{
+					"playable_url": srv.URL + "/play?token=TK123&eid=EID456",
+					"wx_export_id": "EID456",
+				},
+			})
+		case r.URL.Path == "/finder-preview/api/feed/get_feed_info":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			w.Header().Set("Content-Type", "application/json")
+			if tok, _ := asMapForTest(body["baseReq"])["generalToken"].(string); tok != "" {
+				json.NewEncoder(w).Encode(map[string]any{
+					"errCode": 0,
+					"data": map[string]any{
+						"feedInfo": map[string]any{
+							"h264VideoInfo": map[string]any{"videoUrl": srv.URL + "/video.mp4"},
+						},
+					},
+				})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{
+				"errCode": 0,
+				"data": map[string]any{
+					"feedInfo": map[string]any{
+						"description": "<b>测试标题</b><br>换行", "createtime": 1700000000,
+						"coverUrl": srv.URL + "/cover.jpg",
+					},
+					"authorInfo": map[string]any{"nickname": "测试作者"},
+					"errMsg":     map[string]any{},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	old := []string{resolve.PreviewHost, resolve.PreviewFeedAPI, resolve.YuanbaoHost, resolve.YuanbaoParseAPI}
+	resolve.PreviewHost = srv.URL
+	resolve.PreviewFeedAPI = srv.URL + "/finder-preview/api/feed/get_feed_info"
+	resolve.YuanbaoHost = srv.URL
+	resolve.YuanbaoParseAPI = srv.URL + "/api/weixin/get_parse_result"
+	defer func() {
+		resolve.PreviewHost, resolve.PreviewFeedAPI = old[0], old[1]
+		resolve.YuanbaoHost, resolve.YuanbaoParseAPI = old[2], old[3]
+	}()
+
+	outRoot := t.TempDir()
+	var logs []string
+	lg := Loggers{
+		Info: func(s string) { logs = append(logs, "info: "+s) },
+		Err:  func(s string) { logs = append(logs, "err: "+s) },
+	}
+	var progBuf bytes.Buffer
+	sp := progress.New(&progBuf, false)
+	var events []string
+	var lastGot, lastTotal int64
+	opt := Options{
+		Out: outRoot, MaxMB: 10,
+		Cookie: "hy_user=u; hy_token=t", CookieSource: "测试注入",
+		Progress: func(got, size int64) {
+			lastGot, lastTotal = got, size
+			sp.On(got, size)
+		},
+		OnDownloadStart: func() { events = append(events, "start"); sp.Start() },
+		OnDownloadEnd:   func() { events = append(events, "end"); sp.Finish() },
+	}
+	res := RunWithResult("https://weixin.qq.com/sph/AbCd1234", opt, lg)
+	if res.ExitCode != ExitOK {
+		t.Fatalf("退出码 = %d，日志: %v", res.ExitCode, logs)
+	}
+
+	// 进度回调真被下载触发，且拿到 Content-Length
+	if lastGot <= 0 || lastTotal != lastGot {
+		t.Fatalf("进度未触发或总量不对: got=%d total=%d", lastGot, lastTotal)
+	}
+	p := progBuf.String()
+	if !strings.Contains(p, "> downloading... / ") || !strings.Contains(p, "MiB") || !strings.Contains(p, "> downloading... done") {
+		t.Fatalf("缺少真实进度输出: %q", p)
+	}
+
+	// 钩子精确包围下载阶段，且各一次
+	if strings.Join(events, ",") != "start,end" {
+		t.Fatalf("下载阶段钩子不对: %v", events)
+	}
+	// 解析日志应排在 start 之前（动画未覆盖解析阶段）
+	joined := strings.Join(logs, "\n")
+	if i := strings.Index(joined, "resolving "); i < 0 || i > strings.Index(joined, "saved ") {
+		t.Fatalf("日志顺序异常: %s", joined)
+	}
+
+	wantName := "测试标题 换行——测试作者.mp4"
+	dir := filepath.Join(outRoot, "AbCd1234")
+	st, err := os.Stat(filepath.Join(dir, wantName))
+	if err != nil || st.Size() == 0 {
+		t.Fatalf("命名产物缺失: %s (%v)", wantName, err)
+	}
+	if res.VideoPath != filepath.Join(dir, wantName) {
+		t.Fatalf("VideoPath = %q", res.VideoPath)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "video.mp4")); !os.IsNotExist(err) {
+		t.Fatal("不该再有 video.mp4")
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "meta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(b, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta["video_file"] != wantName {
+		t.Fatalf("meta video_file = %v, want %q", meta["video_file"], wantName)
+	}
+	if v := asMapForTest(meta["video"]); v["size_bytes"] != float64(lastGot) {
+		t.Fatalf("meta size_bytes = %v, want %d", v["size_bytes"], lastGot)
+	}
+}
+
+// TestEndToEndNoVideoKeepsSpinnerSilent 验证拿不到视频时不会谎报 downloading... done。
+func TestEndToEndNoVideoKeepsSpinnerSilent(t *testing.T) {
+	var progBuf bytes.Buffer
+	sp := progress.New(&progBuf, false)
+	sp.Start()
+	sp.Finish()
+	if progBuf.Len() != 0 {
+		t.Fatalf("没有真实下载时不应输出任何进度: %q", progBuf.String())
 	}
 }

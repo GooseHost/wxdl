@@ -34,6 +34,10 @@ type Options struct {
 	Cookie       string // 批量模式/交互模式可预先载入，避免每条重复读盘
 	CookieSource string
 	Progress     func(downloaded, total int64) // 可选，视频下载进度
+	// 仅包围真正的视频下载阶段（不含解析/封面/校验后的收尾），
+	// 供上层启停进度动画；为空则不启用。
+	OnDownloadStart func()
+	OnDownloadEnd   func()
 }
 
 type Loggers struct {
@@ -179,38 +183,46 @@ func RunWithResult(link string, opt Options, lg Loggers) Result {
 		}
 	}
 	if !failed && result.VideoURL != "" {
-		tmpVideo := filepath.Join(tmpDir, "video.mp4")
-		var size int64
-		var progressArgs []func(int64, int64)
-		if opt.Progress != nil {
-			progressArgs = append(progressArgs, opt.Progress)
-		}
-		size, err = media.Download(dlClient, result.VideoURL, tmpVideo, maxBytes, progressArgs...)
-		if err == nil {
-			var info media.VideoInfo
-			info, err = media.InspectVideo(tmpVideo)
+		func() {
+			if opt.OnDownloadStart != nil {
+				opt.OnDownloadStart()
+			}
+			if opt.OnDownloadEnd != nil {
+				defer opt.OnDownloadEnd()
+			}
+			tmpVideo := filepath.Join(tmpDir, "video.mp4")
+			var size int64
+			var progressArgs []func(int64, int64)
+			if opt.Progress != nil {
+				progressArgs = append(progressArgs, opt.Progress)
+			}
+			size, err = media.Download(dlClient, result.VideoURL, tmpVideo, maxBytes, progressArgs...)
 			if err == nil {
-				videoName := VideoFileName(meta)
-				videoPath := filepath.Join(outDir, videoName)
-				err = moveFile(tmpVideo, videoPath)
+				var info media.VideoInfo
+				info, err = media.InspectVideo(tmpVideo)
 				if err == nil {
-					summary := media.Summarize(info)
-					summary["size_bytes"] = size
-					if d, ok := summary["duration"].(float64); ok {
-						meta["duration"] = d
+					videoName := VideoFileName(meta)
+					videoPath := filepath.Join(outDir, videoName)
+					err = moveFile(tmpVideo, videoPath)
+					if err == nil {
+						summary := media.Summarize(info)
+						summary["size_bytes"] = size
+						if d, ok := summary["duration"].(float64); ok {
+							meta["duration"] = d
+						}
+						meta["video_file"] = videoName
+						meta["video"] = summary
+						res.VideoPath = videoPath
+						lg.Info(fmt.Sprintf("saved %s (%vs, %vx%v, %.1f MiB)",
+							videoPath, summary["duration"], summary["width"], summary["height"],
+							float64(size)/1048576))
 					}
-					meta["video_file"] = videoName
-					meta["video"] = summary
-					res.VideoPath = videoPath
-					lg.Info(fmt.Sprintf("saved %s (%vs, %vx%v, %.1f MiB)",
-						videoPath, summary["duration"], summary["width"], summary["height"],
-						float64(size)/1048576))
 				}
 			}
-		}
-		if err != nil {
-			failed = true
-		}
+			if err != nil {
+				failed = true
+			}
+		}()
 	}
 	if err != nil || failed {
 		if _, e := WriteMeta(outDir, meta); e != nil {

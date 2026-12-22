@@ -180,7 +180,7 @@ func TestOfferUpdateSilentWhenNone(t *testing.T) {
 	var out bytes.Buffer
 	d := testDeps()
 	d.CheckUpdate = func() (update.Info, bool) { return update.Info{}, false }
-	d.DownloadUpdate = func(update.Info) (string, bool) { t.Fatal("不该下载"); return "", false }
+	d.DownloadUpdate = func(update.Info, func(int64, int64)) update.Result { t.Fatal("不该下载"); return update.Result{} }
 	if quit := offerUpdate(bufio.NewScanner(in), &out, d, true); quit {
 		t.Fatal("无更新不该退出")
 	}
@@ -194,11 +194,14 @@ func TestOfferUpdateYes(t *testing.T) {
 	var out bytes.Buffer
 	d := testDeps()
 	d.CheckUpdate = func() (update.Info, bool) { return updateInfo(), true }
-	d.DownloadUpdate = func(update.Info) (string, bool) { return "C:/wxdl/wxdl-test.exe", true }
+	d.DownloadUpdate = func(_ update.Info, cb func(int64, int64)) update.Result {
+		cb(1048576, 2*1048576)
+		return update.Result{Path: "C:/wxdl/wxdl-test.exe", OK: true, Installed: true}
+	}
 	if quit := offerUpdate(bufio.NewScanner(in), &out, d, true); quit {
 		t.Fatal("不该退出")
 	}
-	for _, want := range []string{"wxdl 9.9.9 available (current 0.1.1)", "download? [y/N]", "> downloading...", "> saved C:/wxdl/wxdl-test.exe"} {
+	for _, want := range []string{"wxdl 9.9.9 available (current 0.1.1)", "download? [y/N]", "> downloading...", "> saved C:/wxdl/wxdl-test.exe", "> updated to 9.9.9"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("缺少 %q:\n%s", want, out.String())
 		}
@@ -210,7 +213,7 @@ func TestOfferUpdateNo(t *testing.T) {
 	var out bytes.Buffer
 	d := testDeps()
 	d.CheckUpdate = func() (update.Info, bool) { return updateInfo(), true }
-	d.DownloadUpdate = func(update.Info) (string, bool) { t.Fatal("不该下载"); return "", false }
+	d.DownloadUpdate = func(update.Info, func(int64, int64)) update.Result { t.Fatal("不该下载"); return update.Result{} }
 	offerUpdate(bufio.NewScanner(in), &out, d, true)
 	if strings.Contains(out.String(), "downloading...") {
 		t.Fatal("拒绝后不该下载")
@@ -222,7 +225,7 @@ func TestOfferUpdateQuit(t *testing.T) {
 	var out bytes.Buffer
 	d := testDeps()
 	d.CheckUpdate = func() (update.Info, bool) { return updateInfo(), true }
-	d.DownloadUpdate = func(update.Info) (string, bool) { t.Fatal("不该下载"); return "", false }
+	d.DownloadUpdate = func(update.Info, func(int64, int64)) update.Result { t.Fatal("不该下载"); return update.Result{} }
 	if quit := offerUpdate(bufio.NewScanner(in), &out, d, true); !quit {
 		t.Fatal("输入 q 应退出")
 	}
@@ -233,7 +236,7 @@ func TestOfferUpdateDownloadFail(t *testing.T) {
 	var out bytes.Buffer
 	d := testDeps()
 	d.CheckUpdate = func() (update.Info, bool) { return updateInfo(), true }
-	d.DownloadUpdate = func(update.Info) (string, bool) { return "", false }
+	d.DownloadUpdate = func(update.Info, func(int64, int64)) update.Result { return update.Result{} }
 	offerUpdate(bufio.NewScanner(in), &out, d, true)
 	if !strings.Contains(out.String(), "> download failed") {
 		t.Fatalf("应提示下载失败:\n%s", out.String())
@@ -246,11 +249,14 @@ func TestUpdateOfferInRun(t *testing.T) {
 	d := testDeps()
 	d.LoadCookie = func() (string, string) { return "hy_user=u; hy_token=t", "/tmp/cookie" }
 	d.CheckUpdate = func() (update.Info, bool) { return updateInfo(), true }
-	d.DownloadUpdate = func(update.Info) (string, bool) { return "/tmp/wxdl-test.exe", true }
+	d.DownloadUpdate = func(_ update.Info, cb func(int64, int64)) update.Result {
+		cb(1048576, -1)
+		return update.Result{Path: "/tmp/wxdl-test.exe", OK: true, Installed: true}
+	}
 	if rc := run(in, &out, d); rc != app.ExitOK {
 		t.Fatalf("rc = %d", rc)
 	}
-	for _, want := range []string{"welcome wxdl please login", "wxdl 9.9.9 available", "> saved /tmp/wxdl-test.exe", "already logged in", "bye"} {
+	for _, want := range []string{"welcome wxdl please login", "wxdl 9.9.9 available", "> saved /tmp/wxdl-test.exe", "> updated to 9.9.9", "already logged in", "bye"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("缺少 %q:\n%s", want, out.String())
 		}

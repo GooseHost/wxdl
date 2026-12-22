@@ -27,7 +27,7 @@ type Deps struct {
 	Download func(link string, opt app.Options) (int, string, string)
 	// CheckUpdate 无更新或失败时返回 false，调用方不打印任何东西。
 	CheckUpdate    func() (update.Info, bool)
-	DownloadUpdate func(update.Info) (string, bool)
+	DownloadUpdate func(update.Info, func(int64, int64)) update.Result
 	DefaultOut     string
 	MaxMB          int
 }

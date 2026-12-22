@@ -122,16 +122,11 @@ func cmdGet(args []string, d *cliDisplay) int {
 		usage()
 		return app.ExitUsage
 	}
-	animated := !opt.MetaOnly
-	if animated {
+	if !opt.MetaOnly {
 		opt.Progress = d.On
-		d.Start()
+		opt.OnDownloadStart, opt.OnDownloadEnd = d.Start, d.Finish
 	}
-	rc := app.Run(link, opt, lg)
-	if animated {
-		d.Finish()
-	}
-	return rc
+	return app.Run(link, opt, lg)
 }
 
 func firstArg(a []string) string {
@@ -184,7 +179,7 @@ func cmdBatch(args []string, d *cliDisplay) int {
 	opt.Base = base
 	if !base.MetaOnly {
 		opt.Base.Progress = d.On
-		opt.OnItemStart, opt.OnItemEnd = d.Start, d.Finish
+		opt.Base.OnDownloadStart, opt.Base.OnDownloadEnd = d.Start, d.Finish
 	}
 	if opt.Out == "" {
 		opt.Out = base.Out

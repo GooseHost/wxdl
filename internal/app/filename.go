@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"wxdl/internal/resolve"
 )
 
 const (
@@ -51,8 +53,11 @@ func cleanNamePart(s string, maxBytes int) string {
 }
 
 func metaString(v any) string {
-	s, _ := v.(string)
-	return s
+	s, ok := v.(string)
+	if !ok || s == "" {
+		return ""
+	}
+	return resolve.StripHTML(s)
 }
 
 // VideoFileName 从元数据生成文件名；字段缺失或清洗后为空时逐级回退，

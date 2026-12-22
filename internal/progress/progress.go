@@ -5,6 +5,7 @@ package progress
 import (
 	"fmt"
 	"io"
+	"os"
 	"sync/atomic"
 	"time"
 )
@@ -12,25 +13,37 @@ import (
 // Spinner 用原子变量接收下载字节数，按固定节奏刷新一行进度。
 // 同一个 Spinner 可以反复 Start/Finish（批量模式每条链接各一轮）。
 type Spinner struct {
-	out        io.Writer
-	tty        bool
-	downloaded int64
-	total      int64
-	lastLine   int64 // 非终端模式下上次已打印的 MiB 整值
-	frameIdx   int64 // 非终端模式下每次打印轮换一帧
-	stop       chan struct{}
-	done       chan struct{}
-	running    bool
+	out         io.Writer
+	tty         bool
+	downloaded  int64
+	total       int64
+	lastLine    int64 // 非终端模式下上次已打印的 MiB 整值
+	frameIdx    int64 // 非终端模式下每次打印轮换一帧
+	hadProgress bool  // 是否真的下载过字节（解析阶段不应显示 done）
+	stop        chan struct{}
+	done        chan struct{}
+	running     bool
 }
 
 func New(out io.Writer, tty bool) *Spinner {
 	return &Spinner{out: out, tty: tty, lastLine: -1}
 }
 
+// IsTerminal 判断输出目标是否为字符设备（终端），决定是否使用回车刷新动画。
+func IsTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
 // On 直接作为 app.Options.Progress 的回调。
 func (s *Spinner) On(got, size int64) {
 	atomic.StoreInt64(&s.downloaded, got)
 	atomic.StoreInt64(&s.total, size)
+	s.hadProgress = true
 	if !s.tty {
 		s.printPlain(got, size)
 	}
@@ -65,6 +78,7 @@ func (s *Spinner) Start() {
 	atomic.StoreInt64(&s.total, 0)
 	atomic.StoreInt64(&s.lastLine, -1)
 	atomic.StoreInt64(&s.frameIdx, 0)
+	s.hadProgress = false
 	if !s.tty {
 		return
 	}
@@ -96,8 +110,10 @@ func (s *Spinner) Finish() {
 	if s.tty {
 		close(s.stop)
 		<-s.done
-		fmt.Fprint(s.out, "\r> downloading... done                                        \n")
-	} else {
+		if s.hadProgress {
+			fmt.Fprint(s.out, "\r> downloading... done                                        \n")
+		}
+	} else if s.hadProgress {
 		fmt.Fprintln(s.out, "> downloading... done")
 	}
 	s.running = false
