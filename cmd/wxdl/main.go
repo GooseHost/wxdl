@@ -274,6 +274,8 @@ func cmdNew() int {
 }
 
 func main() {
+	ensureConsoleWidth(desiredConsoleCols())
+	printBanner()
 	lg := app.DefaultLoggers()
 	d := newCLIDisplay()
 	args := os.Args[1:]
